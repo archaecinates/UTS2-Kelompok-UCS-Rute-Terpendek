@@ -1,3 +1,6 @@
+import heapq
+from itertools import count
+
 kota = {
     "v1": "Pasaman Barat",
     "v2": "Pasaman",
@@ -16,6 +19,7 @@ kota = {
     "v15": "Pariaman",
     "v16": "Lima Puluh Kota"
 }
+
 
 sisi = [
     ("v1", "v2", 130),
@@ -48,53 +52,95 @@ sisi = [
     ("v16", "v5", 13)
 ]
 
-# 3.ADJACENCY LIST
+
+# ==================================================
+# 3. MEMBENTUK GRAF
+# ==================================================
+
 graf = {}
 
-#semua kota sebagai simpul
+# Membuat setiap kota menjadi simpul
 for kode in kota:
     graf[kode] = []
 
+# Memasukkan hubungan dua arah
 for asal, tujuan, jarak in sisi:
+    if asal not in graf or tujuan not in graf:
+        raise ValueError(
+            f"Kode kota tidak ditemukan: {asal} atau {tujuan}"
+        )
+
+    if jarak < 0:
+        raise ValueError("Jarak tidak boleh negatif.")
+
     graf[asal].append((tujuan, jarak))
     graf[tujuan].append((asal, jarak))
 
-# 4. ALGORITMA UNIFORM COST SEARCH
-import heapq
+
+# ==================================================
+# 4. FUNGSI UCS BIASA
+# ==================================================
+
 def uniform_cost_search(graf, awal, tujuan):
 
+    # Priority Queue
     priority_queue = [(0, awal)]
+
+    # Menyimpan jarak terbaik setiap kota
     jarak_terbaik = {
         simpul: float("inf") for simpul in graf
     }
 
     jarak_terbaik[awal] = 0
+
+    # Menyimpan kota sebelumnya
     parent = {}
+
+    # Kota yang sudah diproses
     dikunjungi = set()
+
+    # Riwayat pencarian
     riwayat = []
 
     while priority_queue:
-        total_jarak, sekarang = heapq.heappop(priority_queue)
+
+        total_jarak, sekarang = heapq.heappop(
+            priority_queue
+        )
+
+        # Mengabaikan data antrean yang sudah kedaluwarsa
+        if total_jarak != jarak_terbaik[sekarang]:
+            continue
 
         if sekarang in dikunjungi:
             continue
+
         dikunjungi.add(sekarang)
+
         proses = {
-            "kota": sekarang,
-            "jarak": total_jarak,
-            "tetangga": []
+            "Kota": kota[sekarang],
+            "Total Jarak": total_jarak,
+            "Tetangga": []
         }
 
+        # Jika tujuan ditemukan
         if sekarang == tujuan:
             riwayat.append(proses)
             break
 
+        # Memeriksa seluruh tetangga
         for tetangga, bobot in graf[sekarang]:
+
             jarak_baru = total_jarak + bobot
             diperbarui = False
 
-            if (tetangga not in dikunjungi and jarak_baru < jarak_terbaik[tetangga]):
+            if (
+                tetangga not in dikunjungi
+                and jarak_baru < jarak_terbaik[tetangga]
+            ):
+
                 jarak_terbaik[tetangga] = jarak_baru
+
                 parent[tetangga] = sekarang
 
                 heapq.heappush(
@@ -103,107 +149,242 @@ def uniform_cost_search(graf, awal, tujuan):
                 )
 
                 diperbarui = True
-            proses["tetangga"].append({
-                "nama": tetangga,
-                "jarak": jarak_baru,
-                "diperbarui": diperbarui
+
+            proses["Tetangga"].append({
+                "Kota": kota[tetangga],
+                "Jarak": bobot,
+                "Total Baru": jarak_baru,
+                "Diperbarui": diperbarui
             })
 
         riwayat.append(proses)
 
+    # Jika tujuan tidak ditemukan
     if tujuan not in dikunjungi:
         return None, float("inf"), riwayat
-    
+
+    # Menyusun kembali rute
     rute = []
     sekarang = tujuan
 
     while sekarang != awal:
         rute.append(sekarang)
         sekarang = parent[sekarang]
+
     rute.append(awal)
     rute.reverse()
 
     return rute, jarak_terbaik[tujuan], riwayat
 
-# 5. INPUT DAN OUTPUT PROGRAM
+
+# ==================================================
+# 5. FUNGSI UCS TOP-3
+# ==================================================
+
+def uniform_cost_search_top3(graf, awal, tujuan, k=3):
+
+    # Validasi input
+    if awal not in graf or tujuan not in graf:
+        return []
+
+    if k <= 0:
+        return []
+
+    # Counter digunakan sebagai pembeda jika jarak sama
+    nomor = count()
+
+    # Priority Queue:
+    # (total jarak, nomor urut, jalur)
+    priority_queue = [
+        (0, next(nomor), [awal])
+    ]
+
+    # Menyimpan hasil jalur
+    hasil = []
+
+    while priority_queue and len(hasil) < k:
+
+        # Mengambil jalur dengan jarak terkecil
+        total_jarak, _, rute = heapq.heappop(
+            priority_queue
+        )
+
+        sekarang = rute[-1]
+
+        # Jika sudah mencapai tujuan
+        if sekarang == tujuan:
+
+            hasil.append({
+                "rute": rute,
+                "total_jarak": total_jarak
+            })
+
+            # Tidak perlu mengembangkan jalur tujuan
+            continue
+
+        # Memeriksa semua kota tetangga
+        for tetangga, bobot in graf[sekarang]:
+
+            # Menghindari kota yang sudah ada di jalur
+            if tetangga not in rute:
+
+                # Menghitung jarak kumulatif
+                jarak_baru = total_jarak + bobot
+
+                # Membuat jalur baru
+                rute_baru = rute + [tetangga]
+
+                # Memasukkan jalur ke Priority Queue
+                heapq.heappush(
+                    priority_queue,
+                    (
+                        jarak_baru,
+                        next(nomor),
+                        rute_baru
+                    )
+                )
+
+    return hasil
+
+
+# ==================================================
+# 6. FUNGSI MENGUBAH KODE MENJADI NAMA KOTA
+# ==================================================
+
+def nama_rute(rute):
+    return [
+        kota[kode] for kode in rute
+    ]
+
+
+# ==================================================
+# 7. PROGRAM UTAMA
+# ==================================================
+
 if __name__ == "__main__":
-    daftar_kota = {
+
+    print("=" * 50)
+    print(" SISTEM PENCARIAN RUTE SUMATERA BARAT")
+    print("=" * 50)
+
+    # Membuat pencarian nama kota
+    kode_kota = {
         nama.lower(): kode
         for kode, nama in kota.items()
     }
 
-    print("SISTEM PENCARIAN RUTE MUDIK SUMATERA")
-    print("ALGORITMA UNIFORM COST SEARCH")
-    print("======================================")
-    print("\nDaftar Kabupaten/Kota:")
+    print("\nDaftar Kota:")
 
     for kode, nama in kota.items():
         print(f"{kode} - {nama}")
-    asal = input("\nMasukkan kota asal: ").strip().lower()
-    tujuan = input("Masukkan kota tujuan: ").strip().lower()
 
-    if asal not in daftar_kota or tujuan not in daftar_kota:
+    print("\nMasukkan kota asal:")
+    input_awal = input("> ").strip().lower()
+
+    print("\nMasukkan kota tujuan:")
+    input_tujuan = input("> ").strip().lower()
+
+    # Validasi kota
+    if (
+        input_awal not in kode_kota
+        or input_tujuan not in kode_kota
+    ):
         print("\nKota tidak ditemukan!")
-        print("Silakan masukkan nama kota sesuai daftar.")
+
     else:
-        kode_asal = daftar_kota[asal]
-        kode_tujuan = daftar_kota[tujuan]
-        rute, total_jarak, riwayat = uniform_cost_search(
-            graf, kode_asal, kode_tujuan)
-        print("\n========== HASIL PENCARIAN ==========")
 
-        if rute is None:
-            print("Tidak ditemukan jalur menuju tujuan.")
+        awal = kode_kota[input_awal]
+        tujuan = kode_kota[input_tujuan]
+
+        if awal == tujuan:
+            print("\nKota asal dan tujuan tidak boleh sama.")
+
         else:
-            print("\nRute terpendek:")
 
-            for i, simpul in enumerate(rute):
-                print(kota[simpul], end="")
+            # --------------------------------------
+            # UCS BIASA
+            # --------------------------------------
 
-                if i < len(rute) - 1:
-                    print(" -> ", end="")
+            print("\n" + "=" * 50)
+            print("HASIL UCS BIASA")
+            print("=" * 50)
 
-            print("\n\nTotal jarak:", total_jarak, "km")
-            print("Status: Rute berhasil ditemukan")
+            rute, total, riwayat = uniform_cost_search(
+                graf, awal, tujuan
+            )
 
-        print("\n========== RIWAYAT PENCARIAN ==========")
+            if rute is None:
+                print("Tidak ditemukan jalur.")
 
-        for i, proses in enumerate(riwayat, start=1):
-            print(f"\nLangkah {i}")
-            print("Kota diproses:", kota[proses["kota"]])
-            print("Total jarak:", proses["jarak"], "km")
-
-            for tetangga in proses["tetangga"]:
-                status = (
-                    "Jarak diperbarui"
-                    if tetangga["diperbarui"]
-                    else "Tidak diperbarui"
+            else:
+                print(
+                    "Rute:",
+                    " -> ".join(nama_rute(rute))
                 )
 
-                print("  ->", kota[tetangga["nama"]], "| Total:", tetangga["jarak"], "km", "|", status)
+                print(f"Total jarak: {total} km")
 
-    # 6. PENGUJIAN TIGA SKENARIO
-    skenario = [
-        ("v14", "v5"),   # Padang -> Payakumbuh
-        ("v14", "v13"),  # Padang -> Dharmasraya
-        ("v16", "v14")   # Lima Puluh Kota -> Padang
-    ]
+            # --------------------------------------
+            # UCS TOP-3
+            # --------------------------------------
 
-    print("\n======================================")
-    print("       PENGUJIAN ALGORITMA UCS")
-    print("======================================")
+            print("\n" + "=" * 50)
+            print("HASIL UCS TOP-3")
+            print("=" * 50)
 
-    for nomor, (awal, tujuan) in enumerate(skenario, start=1):
-        rute, total, riwayat = uniform_cost_search(graf, awal, tujuan)
+            hasil_top3 = uniform_cost_search_top3(
+                graf, awal, tujuan, k=3
+            )
 
-        print(f"\nPengujian {nomor}")
-        print("Asal   :", kota[awal])
-        print("Tujuan :", kota[tujuan])
+            if not hasil_top3:
+                print("Tidak ditemukan jalur alternatif.")
 
-        if rute is None:
-            print("Rute tidak ditemukan")
-        else:
-            nama_rute = [kota[simpul] for simpul in rute]
+            else:
 
-            print("Rute   :", " -> ".join(nama_rute))
-            print("Jarak  :", total, "km")
+                for nomor_rute, hasil in enumerate(
+                    hasil_top3, start=1
+                ):
+
+                    rute_alternatif = nama_rute(
+                        hasil["rute"]
+                    )
+
+                    print(f"\nPeringkat {nomor_rute}")
+
+                    print(
+                        "Rute:",
+                        " -> ".join(rute_alternatif)
+                    )
+
+                    print(
+                        f"Total jarak: "
+                        f"{hasil['total_jarak']} km"
+                    )
+
+            
+            # --------------------------------------
+            # RIWAYAT PENCARIAN
+            # --------------------------------------
+
+            print("\n========== RIWAYAT PENCARIAN ==========")
+
+            for i, proses in enumerate(riwayat, start=1):
+
+                print(f"\nLangkah {i}")
+                print("Kota diproses:", proses["Kota"])
+                print("Total jarak:", proses["Total Jarak"], "km")
+
+                for tetangga in proses["Tetangga"]:
+
+                    status = (
+                        "Jarak diperbarui"
+                        if tetangga["Diperbarui"]
+                        else "Tidak diperbarui"
+                    )
+
+                    print(
+                        "  ->", tetangga["Kota"],
+                        "| Jarak:", tetangga["Jarak"], "km",
+                        "| Total baru:", tetangga["Total Baru"], "km",
+                        "|", status
+                    )

@@ -3,7 +3,12 @@ import streamlit as st
 import networkx as nx
 import matplotlib.pyplot as plt
 
-from ucs import kota, graf, uniform_cost_search
+from ucs import (
+    kota,
+    graf,
+    uniform_cost_search,
+    uniform_cost_search_top3
+)
 
 
 # ==========================================
@@ -50,7 +55,7 @@ with kolom2:
 
 
 # ==========================================
-# 3. MENJALANKAN UCS
+# 3. MENJALANKAN UCS DAN TOP-3
 # ==========================================
 
 if "hasil" not in st.session_state:
@@ -75,23 +80,34 @@ if st.button("🔍 Cari Rute Terpendek", use_container_width=True):
 
     else:
 
+        # Menjalankan algoritma UCS
         rute, total, riwayat = uniform_cost_search(
             graf,
             kode_asal,
             kode_tujuan
         )
 
+        # Mencari tiga rute terpendek
+        hasil_top3 = uniform_cost_search_top3(
+            graf,
+            kode_asal,
+            kode_tujuan,
+            k=3
+        )
+
+        # Menyimpan seluruh hasil pencarian
         st.session_state.hasil = {
             "rute": rute,
             "total": total,
             "riwayat": riwayat,
+            "hasil_top3": hasil_top3,
             "asal": asal,
             "tujuan": tujuan
         }
 
 
 # ==========================================
-# 4. MENAMPILKAN HASIL PENCARIAN
+# 4. MENAMPILKAN HASIL PENCARIAN UCS
 # ==========================================
 
 hasil = st.session_state.hasil
@@ -130,6 +146,63 @@ if hasil is not None:
         st.subheader("Urutan Perjalanan")
 
         st.write(" → ".join(nama_rute))
+
+
+# ==========================================
+# 4.1 MENAMPILKAN HASIL UCS TOP-3
+# ==========================================
+
+if hasil is not None and hasil["rute"] is not None:
+
+    st.divider()
+    st.header("🏆 Tiga Rute Terpendek (TOP-3)")
+
+    st.write(
+        "Berikut tiga alternatif jalur dengan "
+        "total jarak terkecil berdasarkan algoritma UCS."
+    )
+
+    # Mengambil hasil TOP-3 dari session state
+    hasil_top3 = hasil["hasil_top3"]
+
+    if not hasil_top3:
+
+        st.warning("Tidak ditemukan jalur alternatif.")
+
+    else:
+
+        for nomor, data in enumerate(hasil_top3, start=1):
+
+            nama_rute_top3 = [
+                kota[simpul] for simpul in data["rute"]
+            ]
+
+            with st.container(border=True):
+
+                st.subheader(f"Peringkat {nomor}")
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+                    st.metric(
+                        "Total Jarak",
+                        f'{data["total_jarak"]} km'
+                    )
+
+                with col2:
+                    st.metric(
+                        "Jumlah Kota",
+                        len(data["rute"])
+                    )
+
+                st.write("**Urutan Perjalanan:**")
+
+                st.write(" → ".join(nama_rute_top3))
+
+                if nomor == 1:
+                    st.success(
+                        "Alternatif dengan jarak paling pendek."
+                    )
 
 
 # ==========================================
@@ -177,7 +250,7 @@ if hasil is not None and hasil["rute"] is not None:
 # Membuat gambar graf
 fig, ax = plt.subplots(figsize=(15, 10))
 
-# Menggambar semua sisi
+# Menggambar seluruh sisi
 nx.draw_networkx_edges(
     G,
     posisi,
@@ -198,7 +271,7 @@ if jalur:
         ax=ax
     )
 
-# Menggambar simpul
+# Menggambar seluruh simpul
 nx.draw_networkx_nodes(
     G,
     posisi,
@@ -207,7 +280,7 @@ nx.draw_networkx_nodes(
     ax=ax
 )
 
-# Menyoroti kota dalam rute
+# Menyoroti kota yang dilewati rute UCS
 if hasil is not None and hasil["rute"] is not None:
 
     nx.draw_networkx_nodes(
@@ -272,28 +345,29 @@ if hasil is not None and hasil["rute"] is not None:
     data_riwayat = []
 
     for nomor, proses in enumerate(
-        hasil["riwayat"], start=1
+        hasil["riwayat"],
+        start=1
     ):
 
         tetangga = []
 
-        for item in proses["tetangga"]:
+        for item in proses["Tetangga"]:
 
             status = (
                 "Diperbarui"
-                if item["diperbarui"]
+                if item["Diperbarui"]
                 else "Tidak diperbarui"
             )
 
             tetangga.append(
-                f'{kota[item["nama"]]} '
-                f'({item["jarak"]} km - {status})'
+                f'{item["Kota"]} '
+                f'({item["Jarak"]} km - {status})'
             )
 
         data_riwayat.append({
             "Langkah": nomor,
-            "Kota Diproses": kota[proses["kota"]],
-            "Total Jarak": proses["jarak"],
+            "Kota Diproses": proses["Kota"],
+            "Total Jarak": proses["Total Jarak"],
             "Pemeriksaan Tetangga": ", ".join(tetangga)
         })
 
